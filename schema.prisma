@@ -1,0 +1,108 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  TEACHER
+  PARENT
+}
+
+model User {
+  id            String    @id @default(uuid())
+  telegramId    String?   @unique
+  role          Role
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  teacherProfile TeacherProfile? @relation("UserToTeacherProfile")
+  parentProfile ParentProfile?  @relation("UserToParentProfile")
+  messages      Message[]
+}
+
+model School {
+  id            String    @id @default(uuid())
+  name          String    @unique
+  teachers      TeacherProfile[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model TeacherProfile {
+  id            String    @id @default(uuid())
+  userId        String    @unique
+  user          User      @relation("UserToTeacherProfile", fields: [userId], references: [id])
+  schoolId      String
+  school        School    @relation(fields: [schoolId], references: [id])
+  workingHours  TeacherSchedule[]
+  conversations Conversation[] @relation("TeacherConversations")
+  students      Student[] @relation("TeacherToStudent") // Add this for one-to-many with Student
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model ParentProfile {
+  id            String    @id @default(uuid())
+  userId        String    @unique
+  user          User      @relation("UserToParentProfile", fields: [userId], references: [id])
+  students      Student[] @relation("ParentToStudent") // Change to one-to-many
+  conversations Conversation[] @relation("ParentConversations")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Student {
+  id            String    @id @default(uuid())
+  name          String
+  parentId      String?
+  parent        ParentProfile? @relation("ParentToStudent", fields: [parentId], references: [id])
+  teacherId     String?
+  teacher       TeacherProfile? @relation("TeacherToStudent", fields: [teacherId], references: [id])
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model TeacherSchedule {
+  id            String    @id @default(uuid())
+  teacherId     String
+  teacher       TeacherProfile @relation(fields: [teacherId], references: [id])
+  dayOfWeek     Int       // 0 for Sunday, 1 for Monday, ..., 6 for Saturday
+  startTime     String    // e.g., "09:00"
+  endTime       String    // e.g., "17:00"
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+enum MessageStatus {
+  QUEUED
+  SENT
+  MODERATED
+}
+
+model Conversation {
+  id            String    @id @default(uuid())
+  teacherId     String
+  teacher       TeacherProfile @relation("TeacherConversations", fields: [teacherId], references: [id])
+  parentId      String
+  parent        ParentProfile @relation("ParentConversations", fields: [parentId], references: [id])
+  messages      Message[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Message {
+  id            String        @id @default(uuid())
+  conversationId String
+  conversation  Conversation  @relation(fields: [conversationId], references: [id])
+  senderId      String
+  sender        User          @relation(fields: [senderId], references: [id])
+  originalText  String
+  moderatedText String?
+  isToxic       Boolean       @default(false)
+  status        MessageStatus
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+}
